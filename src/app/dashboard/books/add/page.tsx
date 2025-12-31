@@ -26,6 +26,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Upload, BookUp } from 'lucide-react';
 
@@ -88,6 +89,9 @@ export default function AddBookPage() {
 
     setIsSaving(true);
     try {
+      if (!firestore) {
+        throw new Error('Firestore is not initialized');
+      }
       const booksCollection = collection(firestore, 'books');
       const bookData = {
         ...data,
@@ -99,7 +103,7 @@ export default function AddBookPage() {
         bookFileUrl: '',
       };
       
-      await addDocumentNonBlocking(booksCollection, bookData);
+      addDocumentNonBlocking(booksCollection, bookData);
 
       toast({
         title: 'Book Added!',

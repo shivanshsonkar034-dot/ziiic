@@ -9,7 +9,7 @@ import {
   Settings,
   Loader2,
   Library,
-  BookMarked,
+  BookUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -40,7 +40,7 @@ const menuItems = [
   {
     href: "/dashboard/books/add",
     label: "Add Book",
-    icon: BookMarked,
+    icon: BookUp,
   },
   {
     href: "/dashboard/library",
