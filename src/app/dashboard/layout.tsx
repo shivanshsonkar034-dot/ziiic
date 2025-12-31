@@ -28,6 +28,7 @@ import { UserNav } from "@/components/common/user-nav";
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/firebase";
 import { useEffect } from "react";
+import { AiHelp } from "@/components/common/ai-help";
 
 const menuItems = [
   {
@@ -103,10 +104,7 @@ export default function DashboardLayout({
           </SidebarMenu>
         </SidebarContent>
         <SidebarFooter className="p-4">
-           <Button className="w-full justify-start gap-2 bg-accent text-accent-foreground hover:bg-accent/90">
-            <Bot />
-            <span className="truncate">Get AI Help</span>
-           </Button>
+           <AiHelp />
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>

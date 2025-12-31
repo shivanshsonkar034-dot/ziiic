@@ -8,6 +8,11 @@ import {
   generateStudyRecommendations,
   StudyRecommendationsInput,
 } from '@/ai/flows/personalized-study-recommendations';
+import {
+  askAcademicQuestion,
+  AskAcademicQuestionInput,
+  AskAcademicQuestionOutput,
+} from '@/ai/flows/ask-academic-question-flow';
 import type { Question } from '@/lib/types';
 
 function parseMultipleChoice(questionBlock: string): Omit<Question, 'questionType'> {
@@ -74,5 +79,21 @@ export async function getStudyRecommendations(input: StudyRecommendationsInput) 
   } catch (error) {
     console.error('Error generating study recommendations:', error);
     throw new Error('Failed to generate recommendations. Please try again.');
+  }
+}
+
+
+export async function askAcademicQuestion(
+  input: AskAcademicQuestionInput
+): Promise<AskAcademicQuestionOutput> {
+  try {
+    const result = await askAcademicQuestion(input);
+    if (!result.answer) {
+      throw new Error('AI failed to provide an answer.');
+    }
+    return result;
+  } catch (error) {
+    console.error('Error getting academic answer:', error);
+    throw new Error('Failed to get an answer from the AI. Please try again.');
   }
 }

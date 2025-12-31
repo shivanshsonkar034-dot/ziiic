@@ -1,0 +1,62 @@
+'use server';
+
+/**
+ * @fileOverview This file defines a Genkit flow for answering academic questions using Gemini.
+ *
+ * It includes:
+ * - askAcademicQuestion - A function that takes a user's question and returns an AI-generated answer.
+ * - AskAcademicQuestionInput - The input type for the function.
+ * - AskAcademicQuestionOutput - The return type for the function.
+ */
+
+import {ai} from '@/ai/genkit';
+import {z} from 'genkit';
+
+const AskAcademicQuestionInputSchema = z.object({
+  question: z.string().describe('The academic question asked by the student.'),
+});
+export type AskAcademicQuestionInput = z.infer<
+  typeof AskAcademicQuestionInputSchema
+>;
+
+const AskAcademicQuestionOutputSchema = z.object({
+  answer: z.string().describe('The AI-generated answer in simple Hinglish.'),
+});
+export type AskAcademicQuestionOutput = z.infer<
+  typeof AskAcademicQuestionOutputSchema
+>;
+
+export async function askAcademicQuestion(
+  input: AskAcademicQuestionInput
+): Promise<AskAcademicQuestionOutput> {
+  return askAcademicQuestionFlow(input);
+}
+
+const prompt = ai.definePrompt({
+  name: 'askAcademicQuestionPrompt',
+  input: {schema: AskAcademicQuestionInputSchema},
+  output: {schema: AskAcademicQuestionOutputSchema},
+  prompt: `You are an expert AI tutor for students. Your name is Ziiic.
+Your goal is to answer academic questions accurately and concisely.
+
+RULES:
+- Respond in a simple mix of Hindi and English (Hinglish).
+- Keep answers short and to the point, perfect for exam preparation.
+- If you don't know the answer or if the question is not academic, you MUST say "Sorry, iske baare mein main nahi jaanta." (Sorry, I don't know about this). Do not make up information.
+- Be friendly and encouraging.
+
+Question: {{{question}}}
+`,
+});
+
+const askAcademicQuestionFlow = ai.defineFlow(
+  {
+    name: 'askAcademicQuestionFlow',
+    inputSchema: AskAcademicQuestionInputSchema,
+    outputSchema: AskAcademicQuestionOutputSchema,
+  },
+  async input => {
+    const {output} = await prompt(input);
+    return output!;
+  }
+);
