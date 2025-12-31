@@ -32,6 +32,7 @@ import {
   Loader2,
   Pencil,
   Search,
+  Sparkles,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -249,6 +250,12 @@ export default function LibraryPage() {
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
+                                <DropdownMenuItem asChild>
+                                    <Link href={`/dashboard/books/generate-quiz?bookId=${book.id}`} className="cursor-pointer">
+                                        <Sparkles className="mr-2 h-4 w-4" />
+                                        Generate Quiz
+                                    </Link>
+                                </DropdownMenuItem>
                                 <DropdownMenuItem asChild>
                                     <a href={book.bookFileUrl} target="_blank" rel="noopener noreferrer" className="cursor-pointer">
                                         <FileText className="mr-2 h-4 w-4" />
