@@ -1,7 +1,7 @@
 'use server';
 
 import {
-  generateQuizQuestions,
+  generateQuizQuestions as generateQuizQuestionsFlow,
   GenerateQuizQuestionsInput,
 } from '@/ai/flows/generate-quiz-questions';
 import {
@@ -45,7 +45,7 @@ export async function getQuizQuestions(
   input: GenerateQuizQuestionsInput
 ): Promise<Question[]> {
   try {
-    const result = await generateQuizQuestions(input);
+    const result = await generateQuizQuestionsFlow(input);
     const questionType = input.questionType || 'multiple choice';
 
     if (!result.questions || result.questions.length === 0) {
@@ -65,7 +65,7 @@ export async function getQuizQuestions(
     });
   } catch (error) {
     console.error('Error generating quiz questions:', error);
-    throw new Error('Failed to generate quiz. Please try again.');
+    throw new Error('Failed to generate quiz. The AI may be experiencing issues. Please try again later.');
   }
 }
 
@@ -88,12 +88,12 @@ export async function askAcademicQuestion(
 ): Promise<AskAcademicQuestionOutput> {
   try {
     const result = await askAcademicQuestionFlow(input);
-    if (!result.answer) {
-      throw new Error('AI failed to provide an answer.');
+    if (!result || !result.answer) {
+      throw new Error('AI failed to provide a valid answer.');
     }
     return result;
   } catch (error) {
     console.error('Error getting academic answer:', error);
-    throw new Error('Failed to get an answer from the AI. Please try again.');
+    throw new Error('Sorry, there was a problem connecting to the AI. Please check your network and try again.');
   }
 }
