@@ -16,15 +16,30 @@ const GenerateQuizQuestionsInputSchema = z.object({
   studyMaterial: z
     .string()
     .describe('The study material to generate quiz questions from.'),
-  numQuestions: z.number().optional().default(5).describe('The number of quiz questions to generate. Defaults to 5.'),
-  questionType: z.enum(['multiple choice', 'true/false', 'short answer']).optional().describe('The type of questions to generate.'),
+  numQuestions: z
+    .number()
+    .optional()
+    .default(5)
+    .describe('The number of quiz questions to generate. Defaults to 5.'),
+  questionType: z
+    .enum(['multiple choice', 'true/false', 'short answer'])
+    .optional()
+    .describe('The type of questions to generate.'),
 });
 export type GenerateQuizQuestionsInput = z.infer<
   typeof GenerateQuizQuestionsInputSchema
 >;
 
+const MCQSchema = z.object({
+  questionText: z.string().describe('The text of the question.'),
+  options: z.array(z.string()).describe('The four answer options.'),
+  correctAnswer: z.string().describe('The correct answer text.'),
+});
+
 const GenerateQuizQuestionsOutputSchema = z.object({
-  questions: z.array(z.string()).describe('The generated quiz questions.'),
+  questions: z
+    .array(MCQSchema)
+    .describe('An array of generated quiz questions.'),
 });
 export type GenerateQuizQuestionsOutput = z.infer<
   typeof GenerateQuizQuestionsOutputSchema
@@ -40,23 +55,21 @@ const prompt = ai.definePrompt({
   name: 'generateQuizQuestionsPrompt',
   input: {schema: GenerateQuizQuestionsInputSchema},
   output: {schema: GenerateQuizQuestionsOutputSchema},
-  prompt: `You are an AI quiz generator. Generate {{{numQuestions}}} quiz questions from the following study material. The questions should assess the student's understanding of the subject.
+  prompt: `You are an expert AI Test Paper Setter for Indian board exams. Your task is to create multiple-choice questions (MCQs) from the provided text.
 
-Study Material: {{{studyMaterial}}}
+RULES:
+1.  **Strictly use the provided text only.** Do NOT use any external knowledge.
+2.  **Language**: Create questions in a clear mix of Hindi and English (Hinglish), just like in a real exam.
+3.  **Difficulty**: Questions should be at a 12th-grade board-exam level - not too easy, not too hard. They must require understanding, not just memorization.
+4.  **Clarity**: Questions and options must be clear and unambiguous. Avoid trick questions.
+5.  **Format**: For each question, provide 4 options (A, B, C, D) and specify the correct answer.
 
-{{#if questionType}}Question Type: {{{questionType}}}.{{/if}}
+STUDY MATERIAL:
+---
+{{{studyMaterial}}}
+---
 
-Output the questions as a JSON array of strings.
-
-For example:
-
-{
-  "questions": [
-    "Question 1",
-    "Question 2",
-    "Question 3"
-  ]
-}
+Based on the text above, generate {{{numQuestions}}} MCQs.
 `,
 });
 

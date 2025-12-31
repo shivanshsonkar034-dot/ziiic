@@ -15,18 +15,12 @@ import {
 } from '@/ai/flows/ask-academic-question-flow';
 import type { Question } from '@/lib/types';
 
-function parseMultipleChoice(questionBlock: string): Omit<Question, 'questionType'> {
-  const lines = questionBlock.trim().split('\n');
-  const questionText = lines[0];
-  const options = lines
-    .slice(1, -1)
-    .map(line => line.replace(/^[A-D]\)\s*/, ''));
-  const answerLine = lines[lines.length - 1];
-  const correctAnswerLetter = answerLine.replace('Answer: ', '').trim();
-  const correctIndex = correctAnswerLetter.charCodeAt(0) - 'A'.charCodeAt(0);
-  const correctAnswer = options[correctIndex];
-  
-  return { questionText, options, correctAnswer };
+function parseMultipleChoice(questionBlock: { questionText: string, options: string[], correctAnswer: string }): Omit<Question, 'questionType'> {
+  return { 
+    questionText: questionBlock.questionText, 
+    options: questionBlock.options, 
+    correctAnswer: questionBlock.correctAnswer 
+  };
 }
 
 function parseTrueFalse(questionBlock: string): Omit<Question, 'questionType'> {
@@ -52,15 +46,25 @@ export async function getQuizQuestions(
       throw new Error('AI failed to generate questions.');
     }
 
-    return result.questions.map(q => {
+    // Since the AI now returns a structured object, we can map it directly.
+    if (questionType === 'multiple choice') {
+        return result.questions.map(q => ({
+            ...parseMultipleChoice(q),
+            questionType: 'multiple-choice',
+        }));
+    }
+
+    // Fallback for older format if needed, though the new prompt standardizes on MCQ.
+    // This part is now less likely to be used but kept for safety.
+    return (result.questions as unknown as string[]).map(q_str => {
         switch (questionType) {
             case 'true/false':
-                return { ...parseTrueFalse(q), questionType: 'true-false' };
+                return { ...parseTrueFalse(q_str), questionType: 'true-false' };
             case 'short answer':
-                return { ...parseShortAnswer(q), questionType: 'short-answer' };
-            case 'multiple choice':
+                return { ...parseShortAnswer(q_str), questionType: 'short-answer' };
             default:
-                return { ...parseMultipleChoice(q), questionType: 'multiple-choice' };
+                // This case is less likely now, assuming the AI respects the new schema
+                return { questionText: q_str, options: [], correctAnswer: '', questionType: 'short-answer' };
         }
     });
   } catch (error) {
