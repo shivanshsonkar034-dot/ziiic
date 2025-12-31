@@ -14,12 +14,10 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth, useUser } from "@/firebase";
 import { LogOut, Settings, User } from "lucide-react";
-import { PlaceHolderImages } from "@/lib/placeholder-images";
 
 export function UserNav() {
   const { user } = useUser();
   const auth = useAuth();
-  const avatarImage = PlaceHolderImages.find((img) => img.id === "user-avatar");
 
   const handleLogout = () => {
     auth.signOut();
@@ -41,12 +39,6 @@ export function UserNav() {
           <Avatar className="h-9 w-9">
             {user?.photoURL ? (
               <AvatarImage src={user.photoURL} alt={user.displayName || "User"} />
-            ) : avatarImage ? (
-              <AvatarImage
-                src={avatarImage.imageUrl}
-                alt={avatarImage.description}
-                data-ai-hint={avatarImage.imageHint}
-              />
             ) : null}
             <AvatarFallback>{getInitials(user?.displayName)}</AvatarFallback>
           </Avatar>
@@ -83,3 +75,5 @@ export function UserNav() {
     </DropdownMenu>
   );
 }
+
+    

@@ -60,18 +60,25 @@ service cloud.firestore {
 
     /**
      * Authorization-critical validation for UserProfile creation.
-     * Ensures the document ID matches the user's auth UID.
+     * Ensures the document ID and internal ID match the user's auth UID.
      */
     function hasValidUserProfileDataOnCreate(userId) {
-      return request.resource.data.id == userId;
+      let data = request.resource.data;
+      return data.id == userId &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time;
     }
 
     /**
      * Authorization-critical validation for UserProfile updates.
-     * Enforces immutability of the user's unique ID.
+     * Enforces immutability of critical fields (ID and creation date).
+     * Ensures `updatedAt` field is set to the server timestamp.
      */
     function hasValidUserProfileDataOnUpdate() {
-      return request.resource.data.id == resource.data.id;
+      let data = request.resource.data;
+      return data.id == resource.data.id &&
+             data.createdAt == resource.data.createdAt &&
+             data.updatedAt == request.time;
     }
 
     /**

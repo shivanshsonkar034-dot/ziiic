@@ -8,7 +8,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the user profile."
+          "description": "Unique identifier for the user profile (matches Firebase Auth UID)."
         },
         "email": {
           "type": "string",
@@ -19,17 +19,27 @@
           "type": "string",
           "description": "User's display name."
         },
-        "registrationDate": {
+        "photoURL": {
+            "type": "string",
+            "description": "URL of the user's profile picture.",
+            "format": "uri"
+        },
+        "createdAt": {
           "type": "string",
-          "description": "Date and time the user registered.",
+          "description": "Date and time the user registered (ISO 8601 format).",
           "format": "date-time"
+        },
+        "updatedAt": {
+            "type": "string",
+            "description": "Date and time the profile was last updated (ISO 8601 format).",
+            "format": "date-time"
         }
       },
       "required": [
         "id",
         "email",
         "displayName",
-        "registrationDate"
+        "createdAt"
       ]
     },
     "StudyMaterial": {
@@ -108,7 +118,7 @@
         },
         "difficulty": {
           "type": "string",
-          "description": "Difficulty level of the question (e.g., 'easy', 'medium', 'hard')."
+          "description": "Difficulty level of the question (eg., 'easy', 'medium', 'hard')."
         }
       },
       "required": [

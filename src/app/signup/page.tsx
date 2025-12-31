@@ -27,7 +27,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth, useUser } from "@/firebase";
 import { initiateEmailSignUp } from "@/firebase/non-blocking-login";
 import { setDocumentNonBlocking } from "@/firebase/non-blocking-updates";
-import { doc } from "firebase/firestore";
+import { doc, serverTimestamp } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
 import { useEffect } from "react";
 import { updateProfile } from "firebase/auth";
@@ -64,29 +64,32 @@ export default function SignupPage() {
     try {
       const userCredential = await initiateEmailSignUp(auth, values.email, values.password);
       
-      // After sign up, onAuthStateChanged will fire. We can listen for the user object.
       const unsubscribe = auth.onAuthStateChanged(async (firebaseUser) => {
         if (firebaseUser) {
-          unsubscribe(); // Unsubscribe to prevent multiple executions
+          unsubscribe(); 
           
-          await updateProfile(firebaseUser, { displayName: values.name });
+          await updateProfile(firebaseUser, { 
+            displayName: values.name,
+            photoURL: `https://api.dicebear.com/8.x/initials/svg?seed=${values.name}`
+          });
 
           const userProfile = {
             id: firebaseUser.uid,
             email: values.email,
             displayName: values.name,
-            registrationDate: new Date().toISOString(),
+            photoURL: `https://api.dicebear.com/8.x/initials/svg?seed=${values.name}`,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
           };
 
           const userDocRef = doc(firestore, "users", firebaseUser.uid);
-          setDocumentNonBlocking(userDocRef, userProfile, { merge: true });
+          setDocumentNonBlocking(userDocRef, userProfile, {});
 
           toast({
             title: "Account Created!",
             description: "You are now being redirected to your dashboard.",
           });
           
-          // The main listener in the provider will handle the redirect, but we can also push here
           router.push("/dashboard");
         }
       });
@@ -175,3 +178,5 @@ export default function SignupPage() {
     </div>
   );
 }
+
+    
