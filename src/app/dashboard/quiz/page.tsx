@@ -13,35 +13,66 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AlertCircle, ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Textarea } from '@/components/ui/textarea';
+import { useUser, useFirestore } from '@/firebase';
+import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection, serverTimestamp } from 'firebase/firestore';
 
 function QuizComponent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { user } = useUser();
+  const firestore = useFirestore();
 
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [quizId, setQuizId] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchQuestions = async () => {
+      if (!user || !firestore) {
+        setError('You must be logged in to start a quiz.');
+        setIsLoading(false);
+        return;
+      }
+      
       const studyMaterial = localStorage.getItem('ziiic-study-material');
       const numQuestions = Number(searchParams.get('numQuestions')) || 5;
       const questionType = (searchParams.get('questionType') as 'multiple choice' | 'true/false' | 'short answer') || 'multiple choice';
 
       if (!studyMaterial) {
-        setError('Study material not found. Please go back to the dashboard and try again.');
+        setError('Study material not found. Please go back and try again.');
         setIsLoading(false);
         return;
       }
 
       try {
         const generatedQuestions = await getQuizQuestions({ studyMaterial, numQuestions, questionType });
-        setQuestions(generatedQuestions.map(q => ({...q, userAnswer: ''})));
-        if (generatedQuestions.length > 0) {
-          setSelectedAnswer(generatedQuestions[0].userAnswer || '');
+        
+        if (generatedQuestions.length === 0) {
+            throw new Error("The AI couldn't generate questions from the provided material.");
         }
+
+        const quizData = {
+          userId: user.uid,
+          questionIds: generatedQuestions.map((q, i) => `${Date.now()}-${i}`), // Dummy IDs
+          creationDate: serverTimestamp(),
+          quizSettings: `${numQuestions} questions, ${questionType}`,
+        };
+
+        const quizzesColRef = collection(firestore, 'users', user.uid, 'quizzes');
+        const quizDocRef = await addDocumentNonBlocking(quizzesColRef, quizData);
+        setQuizId(quizDocRef.id);
+
+        const questionsWithAnswers = generatedQuestions.map(q => ({...q, userAnswer: ''}));
+        setQuestions(questionsWithAnswers);
+
+        if (questionsWithAnswers.length > 0) {
+          setSelectedAnswer(questionsWithAnswers[0].userAnswer || '');
+        }
+
       } catch (e: any) {
         setError(e.message || 'An unknown error occurred while generating the quiz.');
       } finally {
@@ -49,7 +80,7 @@ function QuizComponent() {
       }
     };
     fetchQuestions();
-  }, [searchParams]);
+  }, [searchParams, user, firestore]);
 
   const handleNext = () => {
     const newQuestions = [...questions];
@@ -62,7 +93,7 @@ function QuizComponent() {
     } else {
       // Quiz finished
       localStorage.setItem('ziiic-quiz-results', JSON.stringify(newQuestions));
-      router.push('/dashboard/results');
+      router.push(`/dashboard/results?quizId=${quizId}`);
     }
   };
   

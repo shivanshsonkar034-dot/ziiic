@@ -1,12 +1,15 @@
-"use client"
+'use client';
 
+import { useMemo } from 'react';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy } from 'firebase/firestore';
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card"
+} from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -14,67 +17,59 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table"
-import { Badge } from "@/components/ui/badge"
+} from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
 import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
-} from "@/components/ui/chart"
-import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
-import type { ChartConfig } from "@/components/ui/chart"
+} from '@/components/ui/chart';
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import type { ChartConfig } from '@/components/ui/chart';
+import { format } from 'date-fns';
+import { Skeleton } from '@/components/ui/skeleton';
 
-const mockHistory = [
-  {
-    topic: "Introduction to Photosynthesis",
-    date: "2024-05-20",
-    score: 85,
-    type: "Multiple Choice",
-  },
-  {
-    topic: "The American Revolution",
-    date: "2024-05-18",
-    score: 92,
-    type: "True/False",
-  },
-  {
-    topic: "Calculus: Derivatives",
-    date: "2024-05-15",
-    score: 65,
-    type: "Multiple Choice",
-  },
-  {
-    topic: "Shakespeare's Sonnets",
-    date: "2024-05-12",
-    score: 78,
-    type: "Short Answer",
-  },
-  {
-    topic: "Python Data Structures",
-    date: "2024-05-10",
-    score: 95,
-    type: "Multiple Choice",
-  },
-]
-
-const chartData = [
-  { date: "May 10", score: 95 },
-  { date: "May 12", score: 78 },
-  { date: "May 15", score: 65 },
-  { date: "May 18", score: 92 },
-  { date: "May 20", score: 85 },
-  { date: "Today", score: 75 },
-]
+type QuizResult = {
+  id: string;
+  quizId: string;
+  score: number;
+  completionDate: { seconds: number; nanoseconds: number };
+  quizSettings?: string;
+};
 
 const chartConfig = {
   score: {
-    label: "Score",
-    color: "hsl(var(--primary))",
+    label: 'Score',
+    color: 'hsl(var(--primary))',
   },
-} satisfies ChartConfig
-
+} satisfies ChartConfig;
 
 export default function HistoryPage() {
+  const { user } = useUser();
+  const firestore = useFirestore();
+
+  const quizResultsQuery = useMemoFirebase(() => {
+    if (!firestore || !user) return null;
+    return query(
+      collection(firestore, `users/${user.uid}/quizResults`),
+      orderBy('completionDate', 'desc')
+    );
+  }, [firestore, user]);
+
+  const { data: results, isLoading } = useCollection<QuizResult>(quizResultsQuery);
+
+  const chartData = useMemo(() => {
+    if (!results) return [];
+    // Get the last 7 results and format them for the chart
+    return results
+      .slice(0, 7)
+      .reverse()
+      .map(result => ({
+        date: format(new Date(result.completionDate.seconds * 1000), 'MMM d'),
+        score: result.score,
+      }));
+  }, [results]);
+
   return (
     <div className="container mx-auto space-y-8">
       <div>
@@ -87,25 +82,35 @@ export default function HistoryPage() {
       <Card>
         <CardHeader>
           <CardTitle className="font-headline">Performance Over Time</CardTitle>
-          <CardDescription>Your quiz scores from the last few sessions.</CardDescription>
+          <CardDescription>Your recent quiz scores.</CardDescription>
         </CardHeader>
         <CardContent>
-          <ChartContainer config={chartConfig} className="h-[250px] w-full">
-            <BarChart accessibilityLayer data={chartData}>
-              <CartesianGrid vertical={false} />
-              <XAxis
-                dataKey="date"
-                tickLine={false}
-                tickMargin={10}
-                axisLine={false}
-              />
-              <ChartTooltip
-                cursor={false}
-                content={<ChartTooltipContent indicator="dot" />}
-              />
-              <Bar dataKey="score" fill="var(--color-score)" radius={8} />
-            </BarChart>
-          </ChartContainer>
+          {isLoading ? (
+            <Skeleton className="h-[250px] w-full" />
+          ) : (
+            <ChartContainer config={chartConfig} className="h-[250px] w-full">
+              <BarChart accessibilityLayer data={chartData} margin={{ top: 20, right: 20, left: -10, bottom: 5 }}>
+                <CartesianGrid vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  tickLine={false}
+                  tickMargin={10}
+                  axisLine={false}
+                />
+                <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={10}
+                    unit="%"
+                />
+                <ChartTooltip
+                  cursor={false}
+                  content={<ChartTooltipContent indicator="dot" />}
+                />
+                <Bar dataKey="score" fill="var(--color-score)" radius={8} />
+              </BarChart>
+            </ChartContainer>
+          )}
         </CardContent>
       </Card>
       
@@ -114,36 +119,44 @@ export default function HistoryPage() {
           <CardTitle className="font-headline">Recent Quizzes</CardTitle>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Topic</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead className="text-right">Score</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {mockHistory.map((item) => (
-                <TableRow key={item.topic}>
-                  <TableCell className="font-medium">{item.topic}</TableCell>
-                  <TableCell>{item.date}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{item.type}</Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <span className={`font-semibold ${
-                      item.score >= 80 ? "text-green-600" : item.score >= 60 ? "text-yellow-600" : "text-red-600"
-                    }`}>
-                      {item.score}%
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+            {isLoading ? (
+                <div className="space-y-4">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                </div>
+            ) : results && results.length > 0 ? (
+                <Table>
+                    <TableHeader>
+                    <TableRow>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Details</TableHead>
+                        <TableHead className="text-right">Score</TableHead>
+                    </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                    {results.map((item) => (
+                        <TableRow key={item.id}>
+                        <TableCell className="font-medium">{format(new Date(item.completionDate.seconds * 1000), 'PPp')}</TableCell>
+                        <TableCell>
+                            <Badge variant="secondary">{item.quizSettings || 'Quiz'}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                            <span className={`font-semibold ${
+                            item.score >= 80 ? "text-green-600" : item.score >= 60 ? "text-yellow-600" : "text-red-600"
+                            }`}>
+                            {item.score.toFixed(0)}%
+                            </span>
+                        </TableCell>
+                        </TableRow>
+                    ))}
+                    </TableBody>
+                </Table>
+            ) : (
+                <p className="text-muted-foreground text-center py-8">You haven't completed any quizzes yet.</p>
+            )}
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

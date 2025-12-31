@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { getStudyRecommendations } from '@/lib/actions';
 import type { Question } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -10,10 +10,17 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { CheckCircle, XCircle, Bot, Loader2, Sparkles, Home, Repeat } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
+import { useUser, useFirestore } from '@/firebase';
+import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection, serverTimestamp } from 'firebase/firestore';
 
-export default function ResultsPage() {
+
+function ResultsComponent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { user } = useUser();
+  const firestore = useFirestore();
+
   const [results, setResults] = useState<Question[]>([]);
   const [score, setScore] = useState(0);
   const [isClient, setIsClient] = useState(false);
@@ -23,11 +30,15 @@ export default function ResultsPage() {
   useEffect(() => {
     setIsClient(true);
     const resultsData = localStorage.getItem('ziiic-quiz-results');
-    if (resultsData) {
+    const quizId = searchParams.get('quizId');
+    
+    if (resultsData && user && firestore && quizId) {
       const parsedResults: Question[] = JSON.parse(resultsData);
       
       const scorableQuestions = parsedResults.filter(q => q.questionType !== 'short-answer');
       const correctAnswers = scorableQuestions.filter(q => q.userAnswer?.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()).length;
+      
+      const finalScore = scorableQuestions.length > 0 ? (correctAnswers / scorableQuestions.length) * 100 : 0;
 
       const evaluatedResults = parsedResults.map(q => {
         const isCorrect = q.questionType !== 'short-answer' ? q.userAnswer?.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase() : undefined;
@@ -35,9 +46,25 @@ export default function ResultsPage() {
       });
 
       setResults(evaluatedResults);
-      setScore(scorableQuestions.length > 0 ? (correctAnswers / scorableQuestions.length) * 100 : 0);
+      setScore(finalScore);
+
+      // Save results to Firestore
+      const quizResultData = {
+          quizId: quizId,
+          userId: user.uid,
+          score: finalScore,
+          completionDate: serverTimestamp(),
+          answers: evaluatedResults.map(r => ({ 
+              question: r.questionText, 
+              answer: r.userAnswer, 
+              isCorrect: r.isCorrect 
+          }))
+      };
+      const resultsColRef = collection(firestore, 'users', user.uid, 'quizResults');
+      addDocumentNonBlocking(resultsColRef, quizResultData);
+
     }
-  }, []);
+  }, [isClient, firestore, searchParams, user]);
 
   const handleGetRecommendations = async () => {
     setIsRecsLoading(true);
@@ -187,4 +214,12 @@ export default function ResultsPage() {
       </div>
     </div>
   );
+}
+
+export default function ResultsPage() {
+    return (
+        <Suspense fallback={<Loader2 className="h-8 w-8 animate-spin mx-auto" />}>
+            <ResultsComponent />
+        </Suspense>
+    )
 }
