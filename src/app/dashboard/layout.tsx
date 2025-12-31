@@ -7,7 +7,8 @@ import {
   Bot,
   LayoutDashboard,
   Settings,
-  Loader2
+  Loader2,
+  Library,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -33,6 +34,11 @@ const menuItems = [
     href: "/dashboard",
     label: "Dashboard",
     icon: LayoutDashboard,
+  },
+  {
+    href: "/dashboard/library",
+    label: "Study Library",
+    icon: Library,
   },
   {
     href: "/dashboard/history",
