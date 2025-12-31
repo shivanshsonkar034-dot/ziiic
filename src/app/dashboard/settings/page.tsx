@@ -8,6 +8,7 @@ import * as z from 'zod';
 import { useAuth, useUser, useFirestore } from '@/firebase';
 import { updateProfile } from 'firebase/auth';
 import { doc, serverTimestamp } from 'firebase/firestore';
+import { ref, getStorage, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,7 +36,7 @@ const profileSchema = z.object({
   displayName: z
     .string()
     .min(2, { message: 'Name must be at least 2 characters.' }),
-  photoURL: z.string().optional(),
+  photoURL: z.string().url().optional().or(z.literal('')),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
@@ -44,8 +45,10 @@ export default function SettingsPage() {
   const { user, isUserLoading } = useUser();
   const auth = useAuth();
   const firestore = useFirestore();
+  const storage = getStorage();
   const { toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
 
   const form = useForm<ProfileFormValues>({
@@ -66,67 +69,85 @@ export default function SettingsPage() {
     }
   }, [user, form]);
 
-  const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const dataUrl = reader.result as string;
-        // In a real app, you would upload this file to Firebase Storage
-        // and get a URL. For this demo, we'll use a data URL for preview,
-        // but we'll save a placeholder DiceBear URL on submit.
-        setPhotoPreview(dataUrl);
-        toast({
-          title: 'Photo Selected',
-          description: 'Click Save Changes to apply. Note: Photo upload is a demo and will save a generated avatar.',
-        });
-      };
-      reader.readAsDataURL(file);
+    if (!file || !user) return;
+
+    setIsUploading(true);
+    const storageRef = ref(storage, `users/${user.uid}/profile-photo.jpg`);
+
+    try {
+      // Upload the file to Firebase Storage
+      const snapshot = await uploadBytes(storageRef, file);
+      const downloadURL = await getDownloadURL(snapshot.ref);
+
+      setPhotoPreview(downloadURL);
+      form.setValue('photoURL', downloadURL);
+
+      toast({
+        title: 'Photo Uploaded',
+        description: 'Your new photo is ready. Click "Save Changes" to apply it.',
+      });
+    } catch (error: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Upload Failed',
+        description: error.message || 'Could not upload your photo. Please try again.',
+      });
+    } finally {
+      setIsUploading(false);
     }
   };
 
-  const handleRemovePhoto = () => {
-     if (!user || !user.displayName) return;
+  const handleRemovePhoto = async () => {
+    if (!user || !user.displayName) return;
+
     const defaultAvatar = `https://api.dicebear.com/8.x/initials/svg?seed=${user.displayName}`;
+    
+    // Optimistically update UI
     setPhotoPreview(defaultAvatar);
-    form.setValue('photoURL', defaultAvatar);
+    form.setValue('photoURL', defaultAvatar, { shouldDirty: true });
+
     toast({
-        title: 'Photo Removed',
-        description: 'Your profile photo will be reset to the default avatar upon saving.',
+      title: 'Photo Removed',
+      description: 'Your photo will be removed when you save changes.',
     });
   };
 
   const onSubmit: SubmitHandler<ProfileFormValues> = async (data) => {
     setIsSaving(true);
-
     if (!user || !auth.currentUser) {
-      toast({
-        variant: 'destructive',
-        title: 'Error',
-        description: 'You must be logged in to update your profile.',
-      });
+      toast({ variant: 'destructive', title: 'Error', description: 'You must be logged in.' });
       setIsSaving(false);
       return;
     }
 
     try {
-      // In a real app, if a new photo was selected, you'd upload it to
-      // Firebase Storage here and get the `downloadURL` to save.
-      // For this demo, we'll just generate a new DiceBear avatar based on the name.
-      const newPhotoURL = `https://api.dicebear.com/8.x/initials/svg?seed=${data.displayName}`;
-       const finalPhotoURL = photoPreview && photoPreview.startsWith('data:') ? newPhotoURL : photoPreview || newPhotoURL;
+      const oldPhotoURL = user.photoURL;
+      const newPhotoURL = data.photoURL || `https://api.dicebear.com/8.x/initials/svg?seed=${data.displayName}`;
 
-      // Update Firebase Auth profile
+      // 1. Delete old photo if it's a Firebase Storage URL and it's being changed.
+      if (oldPhotoURL && oldPhotoURL.includes('firebasestorage') && oldPhotoURL !== newPhotoURL) {
+        try {
+          const oldPhotoRef = ref(storage, oldPhotoURL);
+          await deleteObject(oldPhotoRef);
+        } catch (error: any) {
+          // Non-critical error, log it but don't block profile update
+          console.warn("Could not delete old profile photo:", error);
+        }
+      }
+      
+      // 2. Update Firebase Auth profile
       await updateProfile(auth.currentUser, {
         displayName: data.displayName,
-        photoURL: finalPhotoURL,
+        photoURL: newPhotoURL,
       });
 
-      // Update Firestore document
+      // 3. Update Firestore document
       const userDocRef = doc(firestore, 'users', user.uid);
       const userProfile = {
         displayName: data.displayName,
-        photoURL: finalPhotoURL,
+        photoURL: newPhotoURL,
         updatedAt: serverTimestamp(),
       };
       setDocumentNonBlocking(userDocRef, userProfile, { merge: true });
@@ -139,22 +160,21 @@ export default function SettingsPage() {
       toast({
         variant: 'destructive',
         title: 'Uh oh! Something went wrong.',
-        description:
-          error.message || 'There was a problem updating your profile.',
+        description: error.message || 'There was a problem updating your profile.',
       });
     } finally {
       setIsSaving(false);
     }
   };
 
-   const getInitials = (name: string | null | undefined) => {
+  const getInitials = (name: string | null | undefined) => {
     if (!name) return "U";
     const names = name.split(' ');
     if (names.length > 1) {
       return names[0][0] + names[names.length - 1][0];
     }
     return name.substring(0, 2);
-  }
+  };
 
   if (isUserLoading) {
     return <div className="flex justify-center items-center h-full"><Loader2 className="h-8 w-8 animate-spin" /></div>
@@ -194,6 +214,7 @@ export default function SettingsPage() {
                     size="icon"
                     className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full"
                     onClick={handleRemovePhoto}
+                    aria-label="Remove photo"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -202,11 +223,15 @@ export default function SettingsPage() {
                 <div>
                   <FormLabel>Profile Photo</FormLabel>
                    <p className="text-sm text-muted-foreground mb-2">Upload a new photo.</p>
-                  <Button asChild variant="outline">
+                  <Button asChild variant="outline" disabled={isUploading}>
                      <label htmlFor="photo-upload">
-                        <Upload className="mr-2 h-4 w-4" />
-                        Upload
-                        <input id="photo-upload" type="file" className="sr-only" accept="image/*" onChange={handlePhotoChange}/>
+                        {isUploading ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Upload className="mr-2 h-4 w-4" />
+                        )}
+                        {isUploading ? 'Uploading...' : 'Upload'}
+                        <input id="photo-upload" type="file" className="sr-only" accept="image/*" onChange={handlePhotoChange} disabled={isUploading}/>
                     </label>
                   </Button>
                 </div>
@@ -226,7 +251,7 @@ export default function SettingsPage() {
                 )}
               />
 
-              <Button type="submit" disabled={isSaving}>
+              <Button type="submit" disabled={isSaving || isUploading || !form.formState.isDirty}>
                 {isSaving && (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 )}
