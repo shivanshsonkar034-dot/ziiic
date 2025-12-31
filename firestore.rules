@@ -1,0 +1,233 @@
+/**
+ * Core Philosophy:
+ * This ruleset enforces a strict user-ownership model where all data is private to the
+ * user who created it. Access is granted based on the user's authenticated UID, ensuring
+ * that one user cannot read or write another user's data.
+ *
+ * Data Structure:
+ * All application data is hierarchically organized under the `/users/{userId}` path. This
+ * structure ensures every piece of data (study materials, quizzes, results, etc.) is
+ * explicitly and securely tied to a single user, simplifying security logic.
+ *
+ * Key Security Decisions:
+ * - No Public Data: All collections are private and require user authentication.
+ * - No User Enumeration: The rules explicitly prevent listing documents in the top-level
+ *   `/users` collection to protect user privacy.
+ * - Ownership is Immutable: Once a document is created, its ownership (via the `userId`
+ *   field) cannot be changed. This prevents documents from being reassigned to other users.
+ *
+ * Denormalization for Authorization:
+ * To create performant and secure rules, documents like 'StudyMaterial', 'Quiz', and
+ * 'QuizResult' contain a denormalized `userId` field. This allows rules to verify ownership
+ * directly from the document's data without needing slow and costly `get()` calls to parent
+ * documents, adhering to the principle of Authorization Independence.
+ *
+ * Structural Segregation:
+ * The data model naturally segregates each user's data into their own document tree
+ * (e.g., `/users/USER_A/quizzes/...` is completely separate from `/users/USER_B/quizzes/...`).
+ * This is the most secure and performant pattern for managing private, user-specific data.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------------------
+
+    /**
+     * Verifies that a user is signed in.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Verifies that the currently authenticated user's UID matches the
+     * provided userId, typically from the document path.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Verifies ownership for an existing document. Used for update and delete
+     * operations to ensure the document exists before attempting modification.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * Authorization-critical validation for UserProfile creation.
+     * Ensures the document ID matches the user's auth UID.
+     */
+    function hasValidUserProfileDataOnCreate(userId) {
+      return request.resource.data.id == userId;
+    }
+
+    /**
+     * Authorization-critical validation for UserProfile updates.
+     * Enforces immutability of the user's unique ID.
+     */
+    function hasValidUserProfileDataOnUpdate() {
+      return request.resource.data.id == resource.data.id;
+    }
+
+    /**
+     * Authorization-critical validation for StudyMaterial creation.
+     * Ensures the internal userId reference matches the user's auth UID.
+     */
+    function hasValidStudyMaterialDataOnCreate(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * Authorization-critical validation for StudyMaterial updates.
+     * Enforces immutability of the ownership link (userId).
+     */
+    function hasValidStudyMaterialDataOnUpdate() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+    
+    /**
+     * Authorization-critical validation for GeneratedQuestion creation.
+     * Ensures the question is correctly linked to its parent study material.
+     */
+    function hasValidGeneratedQuestionDataOnCreate(studyMaterialId) {
+      return request.resource.data.studyMaterialId == studyMaterialId;
+    }
+
+    /**
+     * Authorization-critical validation for GeneratedQuestion updates.
+     * Enforces immutability of the parent study material link.
+     */
+    function hasValidGeneratedQuestionDataOnUpdate() {
+      return request.resource.data.studyMaterialId == resource.data.studyMaterialId;
+    }
+
+    /**
+     * Authorization-critical validation for Quiz creation.
+     * Ensures the internal userId reference matches the user's auth UID.
+     */
+    function hasValidQuizDataOnCreate(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * Authorization-critical validation for Quiz updates.
+     * Enforces immutability of the ownership link (userId).
+     */
+    function hasValidQuizDataOnUpdate() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+    
+    /**
+     * Authorization-critical validation for QuizResult creation.
+     * Ensures the internal userId reference matches the user's auth UID.
+     */
+    function hasValidQuizResultDataOnCreate(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * Authorization-critical validation for QuizResult updates.
+     * Enforces immutability of the ownership link (userId).
+     */
+    function hasValidQuizResultDataOnUpdate() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    /**
+     * @description Users can create their own profile, and can only read,
+     *              update, or delete their own profile document.
+     * @path /users/{userId}
+     * @allow (create) A new user (auth.uid: 'user_abc') can create their own
+     *        profile at `/users/user_abc`.
+     * @deny (get) A signed-in user ('user_xyz') cannot read the profile of
+     *       another user at `/users/user_abc`.
+     * @deny (list) No user can list all documents in the `/users` collection.
+     * @principle Restricts access to a user's own data tree and prevents user enumeration.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && hasValidUserProfileDataOnCreate(userId);
+      allow update: if isExistingOwner(userId) && hasValidUserProfileDataOnUpdate();
+      allow delete: if isExistingOwner(userId);
+
+      /**
+       * @description A user can manage the study materials within their own profile.
+       * @path /users/{userId}/studyMaterials/{studyMaterialId}
+       * @allow (create) An authenticated user ('user_abc') can add a new study
+       *        material to their own subcollection.
+       * @deny (list) An authenticated user ('user_xyz') cannot list study
+       *       materials belonging to 'user_abc'.
+       * @principle Enforces document ownership within a user-specific subcollection.
+       */
+      match /studyMaterials/{studyMaterialId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && hasValidStudyMaterialDataOnCreate(userId);
+        allow update: if isExistingOwner(userId) && hasValidStudyMaterialDataOnUpdate();
+        allow delete: if isExistingOwner(userId);
+
+        /**
+         * @description A user can manage questions generated from their own study materials.
+         * @path /users/{userId}/studyMaterials/{studyMaterialId}/generatedQuestions/{generatedQuestionId}
+         * @allow (get) An authenticated user ('user_abc') can read a question
+         *        generated from their own study material.
+         * @deny (create) An authenticated user ('user_xyz') cannot create a question
+         *       under another user's study material.
+         * @principle Path-based security where subcollection access is inherited from its parent.
+         */
+        match /generatedQuestions/{generatedQuestionId} {
+          allow get: if isOwner(userId);
+          allow list: if isOwner(userId);
+          allow create: if isOwner(userId) && hasValidGeneratedQuestionDataOnCreate(studyMaterialId);
+          allow update: if isExistingOwner(userId) && hasValidGeneratedQuestionDataOnUpdate();
+          allow delete: if isExistingOwner(userId);
+        }
+      }
+
+      /**
+       * @description A user can manage the quizzes within their own profile.
+       * @path /users/{userId}/quizzes/{quizId}
+       * @allow (list) An authenticated user ('user_abc') can list all quizzes
+       *        they have created.
+       * @deny (update) An authenticated user ('user_xyz') cannot update a quiz
+       *       belonging to 'user_abc'.
+       * @principle Enforces document ownership within a user-specific subcollection.
+       */
+      match /quizzes/{quizId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && hasValidQuizDataOnCreate(userId);
+        allow update: if isExistingOwner(userId) && hasValidQuizDataOnUpdate();
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description A user can manage their own quiz results.
+       * @path /users/{userId}/quizResults/{quizResultId}
+       * @allow (create) An authenticated user ('user_abc') can save a new
+       *        quiz result to their own profile.
+       * @deny (delete) An authenticated user ('user_xyz') cannot delete a quiz
+       *       result belonging to 'user_abc'.
+       * @principle Enforces document ownership within a user-specific subcollection.
+       */
+      match /quizResults/{quizResultId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && hasValidQuizResultDataOnCreate(userId);
+        allow update: if isExistingOwner(userId) && hasValidQuizResultDataOnUpdate();
+        allow delete: if isExistingOwner(userId);
+      }
+    }
+  }
+}
