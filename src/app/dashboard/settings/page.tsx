@@ -8,7 +8,7 @@ import * as z from 'zod';
 import { useAuth, useUser, useFirestore } from '@/firebase';
 import { updateProfile } from 'firebase/auth';
 import { doc, serverTimestamp } from 'firebase/firestore';
-import { ref, getStorage, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -82,7 +82,7 @@ export default function SettingsPage() {
       const downloadURL = await getDownloadURL(snapshot.ref);
 
       setPhotoPreview(downloadURL);
-      form.setValue('photoURL', downloadURL);
+      form.setValue('photoURL', downloadURL, { shouldDirty: true });
 
       toast({
         title: 'Photo Uploaded',
@@ -100,17 +100,19 @@ export default function SettingsPage() {
   };
 
   const handleRemovePhoto = async () => {
-    if (!user || !user.displayName) return;
-
-    const defaultAvatar = `https://api.dicebear.com/8.x/initials/svg?seed=${user.displayName}`;
+    if (!user) return;
+    const name = form.getValues('displayName') || user.displayName;
+    if (!name) return;
+    
+    const defaultAvatar = `https://api.dicebear.com/8.x/initials/svg?seed=${encodeURIComponent(name)}`;
     
     // Optimistically update UI
     setPhotoPreview(defaultAvatar);
     form.setValue('photoURL', defaultAvatar, { shouldDirty: true });
 
     toast({
-      title: 'Photo Removed',
-      description: 'Your photo will be removed when you save changes.',
+      title: 'Photo Marked for Removal',
+      description: 'Your photo will be permanently deleted when you save changes.',
     });
   };
 
@@ -124,15 +126,17 @@ export default function SettingsPage() {
 
     try {
       const oldPhotoURL = user.photoURL;
-      const newPhotoURL = data.photoURL || `https://api.dicebear.com/8.x/initials/svg?seed=${data.displayName}`;
+      const newPhotoURL = data.photoURL || `https://api.dicebear.com/8.x/initials/svg?seed=${encodeURIComponent(data.displayName)}`;
+      const isRemovingOldPhoto = oldPhotoURL && oldPhotoURL.includes('firebasestorage') && newPhotoURL !== oldPhotoURL;
 
-      // 1. Delete old photo if it's a Firebase Storage URL and it's being changed.
-      if (oldPhotoURL && oldPhotoURL.includes('firebasestorage') && oldPhotoURL !== newPhotoURL) {
+      // 1. Delete old photo if it's a Firebase Storage URL and it's being changed or removed.
+      if (isRemovingOldPhoto) {
         try {
           const oldPhotoRef = ref(storage, oldPhotoURL);
           await deleteObject(oldPhotoRef);
         } catch (error: any) {
-          // Non-critical error, log it but don't block profile update
+          // This is a non-critical error. We can still proceed with updating the profile.
+          // For example, if the file doesn't exist for some reason.
           console.warn("Could not delete old profile photo:", error);
         }
       }
@@ -156,6 +160,7 @@ export default function SettingsPage() {
         title: 'Success!',
         description: 'Your profile has been updated.',
       });
+      form.reset(data); // Resets the dirty state
     } catch (error: any) {
       toast({
         variant: 'destructive',
@@ -202,10 +207,10 @@ export default function SettingsPage() {
                 <div className="relative">
                   <Avatar className="h-24 w-24">
                      {photoPreview ? (
-                        <AvatarImage src={photoPreview} alt={form.getValues('displayName')} />
+                        <AvatarImage src={photoPreview} alt={form.getValues('displayName')} key={photoPreview} />
                      ) : null}
                     <AvatarFallback className="text-3xl">
-                      {getInitials(user?.displayName)}
+                      {getInitials(form.getValues('displayName'))}
                     </AvatarFallback>
                   </Avatar>
                   <Button
@@ -215,6 +220,7 @@ export default function SettingsPage() {
                     className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full"
                     onClick={handleRemovePhoto}
                     aria-label="Remove photo"
+                    disabled={!photoPreview || !photoPreview.includes('firebasestorage')}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -231,7 +237,7 @@ export default function SettingsPage() {
                           <Upload className="mr-2 h-4 w-4" />
                         )}
                         {isUploading ? 'Uploading...' : 'Upload'}
-                        <input id="photo-upload" type="file" className="sr-only" accept="image/*" onChange={handlePhotoChange} disabled={isUploading}/>
+                        <input id="photo-upload" type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handlePhotoChange} disabled={isUploading}/>
                     </label>
                   </Button>
                 </div>
