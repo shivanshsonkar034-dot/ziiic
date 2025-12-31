@@ -137,6 +137,22 @@ service cloud.firestore {
     function hasValidQuizResultDataOnUpdate() {
       return request.resource.data.userId == resource.data.userId;
     }
+    
+    /**
+     * Authorization-critical validation for AiChatInteraction creation.
+     * Ensures the internal userId reference matches the user's auth UID.
+     */
+    function hasValidAiChatInteractionDataOnCreate(userId) {
+        return request.resource.data.userId == userId;
+    }
+
+    /**
+     * Authorization-critical validation for AiChatInteraction updates.
+     * Enforces immutability of the ownership link (userId).
+     */
+    function hasValidAiChatInteractionDataOnUpdate() {
+        return request.resource.data.userId == resource.data.userId;
+    }
 
 
     // -------------------------------------------------------------------------
@@ -228,6 +244,23 @@ service cloud.firestore {
         allow update: if isExistingOwner(userId) && hasValidQuizResultDataOnUpdate();
         allow delete: if isExistingOwner(userId);
       }
+
+      /**
+       * @description A user can manage their own AI chat history.
+       * @path /users/{userId}/aiInteractions/{interactionId}
+       * @allow (create, list) An authenticated user can save and view their own chat history.
+       * @deny (update, delete) To maintain a true record, history cannot be changed.
+       * @principle Enforces document ownership for chat history.
+       */
+      match /aiInteractions/{interactionId} {
+          allow get: if isOwner(userId);
+          allow list: if isOwner(userId);
+          allow create: if isOwner(userId) && hasValidAiChatInteractionDataOnCreate(userId);
+          allow update: if false; // History should be immutable
+          allow delete: if false; // History should be immutable
+      }
     }
   }
 }
+
+    

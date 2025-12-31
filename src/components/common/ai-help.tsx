@@ -15,10 +15,12 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { askAcademicQuestion } from '@/lib/actions';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
-import { useUser } from '@/firebase';
+import { useFirestore, useUser } from '@/firebase';
 import { Switch } from '../ui/switch';
 import { Label } from '../ui/label';
 import { useToast } from '@/hooks/use-toast';
+import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection } from 'firebase/firestore';
 
 type Message = {
   role: 'user' | 'assistant';
@@ -29,6 +31,7 @@ const MOCK_DOCUMENT_TEXT = `Photosynthesis is a process used by plants, algae, a
 
 export function AiHelp() {
   const { user } = useUser();
+  const firestore = useFirestore();
   const { toast } = useToast();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -37,16 +40,17 @@ export function AiHelp() {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim()) return;
+    if (!input.trim() || !user) return;
 
     const userMessage: Message = { role: 'user', content: input };
     setMessages(prev => [...prev, userMessage]);
+    const currentInput = input;
     setInput('');
     setIsLoading(true);
 
     try {
       const aiResponse = await askAcademicQuestion({ 
-        question: input,
+        question: currentInput,
         context: useDocumentContext ? MOCK_DOCUMENT_TEXT : undefined,
       });
 
@@ -55,6 +59,17 @@ export function AiHelp() {
         content: aiResponse.answer,
       };
       setMessages(prev => [...prev, assistantMessage]);
+
+      // Save to Firestore
+      const interaction = {
+        userId: user.uid,
+        question: currentInput,
+        answer: aiResponse.answer,
+        timestamp: new Date().toISOString(),
+      };
+      const interactionsColRef = collection(firestore, `users/${user.uid}/aiInteractions`);
+      addDocumentNonBlocking(interactionsColRef, interaction);
+
     } catch (error) {
       const errorMessage: Message = {
         role: 'assistant',
@@ -170,3 +185,5 @@ export function AiHelp() {
     </Dialog>
   );
 }
+
+    

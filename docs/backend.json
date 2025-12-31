@@ -202,6 +202,36 @@
         "completionDate",
         "answers"
       ]
+    },
+    "AiChatInteraction": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AiChatInteraction",
+      "type": "object",
+      "description": "Represents a single Q&A interaction between a user and the AI tutor.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the interaction."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to UserProfile. (Relationship: UserProfile 1:N AiChatInteraction)"
+        },
+        "question": {
+          "type": "string",
+          "description": "The question asked by the user."
+        },
+        "answer": {
+          "type": "string",
+          "description": "The answer provided by the AI."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Date and time of the interaction.",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "question", "answer", "timestamp"]
     }
   },
   "auth": {
@@ -311,8 +341,30 @@
             }
           ]
         }
+      },
+      {
+        "path": "/users/{userId}/aiInteractions/{interactionId}",
+        "definition": {
+          "entityName": "AiChatInteraction",
+          "schema": {
+            "$ref": "#/backend/entities/AiChatInteraction"
+          },
+          "description": "Stores AI chat history for a user. Includes denormalized 'userId' for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            },
+            {
+              "name": "interactionId",
+              "description": "The unique identifier of the chat interaction."
+            }
+          ]
+        }
       }
     ],
     "reasoning": "The Firestore structure is designed to ensure security, scalability, and ease of debugging, following the principles of Authorization Independence, Clarity of Intent, and DBAC. User profiles, study materials, generated questions, quizzes, and quiz results are organized into dedicated collections. The design uses path-based ownership for entities related to users (study materials, quizzes, quiz results), which provides a high level of security and simplifies rules. To eliminate `get()` calls and ensure authorization independence, the `userId` is duplicated in the StudyMaterial, Quiz, and QuizResult documents, enabling direct rule evaluation without needing to fetch parent user data. This denormalization strategy allows atomic operations and maintains data integrity. Segregation of user data into dedicated collections based on ownership further simplifies security rules and ensures each collection has a homogeneous security posture, aiding debuggability and maintainability."
   }
 }
+
+    
