@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import {
   collection,
@@ -9,6 +9,7 @@ import {
   where,
   doc,
   deleteDoc,
+  orderBy,
 } from 'firebase/firestore';
 import { getStorage, ref, deleteObject } from 'firebase/storage';
 import Link from 'next/link';
@@ -30,6 +31,7 @@ import {
   FileText,
   Loader2,
   Pencil,
+  Search,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -51,6 +53,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 
 type Book = {
@@ -58,9 +62,11 @@ type Book = {
   bookTitle: string;
   authorName: string;
   subject: string;
+  classLevel: string;
   bookCoverUrl: string;
   bookFileUrl: string;
   userId: string;
+  createdAt: { seconds: number; nanoseconds: number };
 };
 
 export default function LibraryPage() {
@@ -69,12 +75,56 @@ export default function LibraryPage() {
   const storage = getStorage();
   const { toast } = useToast();
 
+  const [searchTerm, setSearchTerm] = useState('');
+  const [subjectFilter, setSubjectFilter] = useState('all');
+  const [classFilter, setClassFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('createdAt-desc');
+
+
   const booksQuery = useMemoFirebase(() => {
     if (!firestore || !user) return null;
-    return query(collection(firestore, 'books'), where('userId', '==', user.uid));
-  }, [firestore, user]);
+    
+    let q = query(collection(firestore, 'books'), where('userId', '==', user.uid));
+    
+    const [sortField, sortDirection] = sortBy.split('-');
+    if (sortField === 'createdAt') {
+        q = query(q, orderBy('createdAt', sortDirection as 'asc' | 'desc'));
+    }
+
+    return q;
+  }, [firestore, user, sortBy]);
 
   const { data: books, isLoading } = useCollection<Book>(booksQuery);
+
+  const filteredAndSortedBooks = useMemo(() => {
+    if (!books) return [];
+    
+    let filtered = books
+      .filter(book => book.bookTitle.toLowerCase().includes(searchTerm.toLowerCase()))
+      .filter(book => subjectFilter === 'all' || book.subject === subjectFilter)
+      .filter(book => classFilter === 'all' || book.classLevel === classFilter);
+
+    if (sortBy === 'title-asc') {
+      filtered.sort((a, b) => a.bookTitle.localeCompare(b.bookTitle));
+    } else if (sortBy === 'title-desc') {
+      filtered.sort((a, b) => b.bookTitle.localeCompare(a.bookTitle));
+    }
+    // createdAt sorting is handled by the Firestore query
+
+    return filtered;
+  }, [books, searchTerm, subjectFilter, classFilter, sortBy]);
+
+  const uniqueSubjects = useMemo(() => {
+    if (!books) return [];
+    const subjects = new Set(books.map(b => b.subject).filter(Boolean));
+    return ['all', ...Array.from(subjects)];
+  }, [books]);
+
+  const uniqueClasses = useMemo(() => {
+    if (!books) return [];
+    const classes = new Set(books.map(b => b.classLevel).filter(Boolean));
+    return ['all', ...Array.from(classes)];
+  }, [books]);
 
   const handleDelete = async (book: Book) => {
     if (!firestore || !user) return;
@@ -104,7 +154,7 @@ export default function LibraryPage() {
 
   return (
     <div className="container mx-auto space-y-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="font-headline text-3xl font-bold">My Books</h1>
           <p className="text-muted-foreground">
@@ -118,6 +168,50 @@ export default function LibraryPage() {
             </Link>
         </Button>
       </div>
+
+       <Card>
+        <CardContent className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 md:grid-cols-4">
+            <div className="relative sm:col-span-2 md:col-span-1">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input 
+                    placeholder="Search by title..." 
+                    className="pl-8"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                />
+            </div>
+            <Select value={subjectFilter} onValueChange={setSubjectFilter}>
+                <SelectTrigger>
+                    <SelectValue placeholder="Filter by Subject" />
+                </SelectTrigger>
+                <SelectContent>
+                    {uniqueSubjects.map(subject => (
+                        <SelectItem key={subject} value={subject}>{subject === 'all' ? 'All Subjects' : subject}</SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+            <Select value={classFilter} onValueChange={setClassFilter}>
+                <SelectTrigger>
+                    <SelectValue placeholder="Filter by Class" />
+                </SelectTrigger>
+                <SelectContent>
+                    {uniqueClasses.map(cls => (
+                        <SelectItem key={cls} value={cls}>{cls === 'all' ? 'All Classes' : cls}</SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+            <Select value={sortBy} onValueChange={setSortBy}>
+                <SelectTrigger>
+                    <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="createdAt-desc">Recently Added</SelectItem>
+                    <SelectItem value="title-asc">Title (A-Z)</SelectItem>
+                    <SelectItem value="title-desc">Title (Z-A)</SelectItem>
+                </SelectContent>
+            </Select>
+        </CardContent>
+      </Card>
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -133,9 +227,9 @@ export default function LibraryPage() {
                 </Card>
             ))}
         </div>
-      ) : books && books.length > 0 ? (
+      ) : filteredAndSortedBooks && filteredAndSortedBooks.length > 0 ? (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {books.map((book) => (
+          {filteredAndSortedBooks.map((book) => (
             <Card key={book.id} className="group flex flex-col overflow-hidden">
               <CardHeader className="relative h-full p-0">
                  <div className="relative aspect-[3/4] w-full">
@@ -198,7 +292,10 @@ export default function LibraryPage() {
               <CardContent className="flex-grow p-4">
                 <h3 className="font-semibold truncate leading-tight" title={book.bookTitle}>{book.bookTitle}</h3>
                 <p className="text-sm text-muted-foreground truncate">{book.authorName}</p>
-                {book.subject && <Badge variant="secondary" className="mt-2">{book.subject}</Badge>}
+                <div className='mt-2 space-x-2'>
+                    {book.subject && <Badge variant="secondary">{book.subject}</Badge>}
+                    {book.classLevel && <Badge variant="outline">{book.classLevel}</Badge>}
+                </div>
               </CardContent>
             </Card>
           ))}
@@ -206,18 +303,20 @@ export default function LibraryPage() {
       ) : (
         <Card className="flex h-64 w-full flex-col items-center justify-center text-center">
             <CardHeader>
-                <CardTitle>No Books in Your Library</CardTitle>
+                <CardTitle>No Books Found</CardTitle>
                 <CardDescription>
-                    It looks like you haven't added any books yet.
+                   {books && books.length > 0 ? "No books match your current filters." : "It looks like you haven't added any books yet."}
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                 <Button asChild className="bg-accent text-accent-foreground hover:bg-accent/90">
-                    <Link href="/dashboard/books/add">
-                        <BookUp className="mr-2 h-4 w-4" />
-                        Add Your First Book
-                    </Link>
-                </Button>
+                 {books && books.length === 0 && (
+                    <Button asChild className="bg-accent text-accent-foreground hover:bg-accent/90">
+                        <Link href="/dashboard/books/add">
+                            <BookUp className="mr-2 h-4 w-4" />
+                            Add Your First Book
+                        </Link>
+                    </Button>
+                 )}
             </CardContent>
         </Card>
       )}
@@ -225,3 +324,4 @@ export default function LibraryPage() {
   );
 }
 
+    
