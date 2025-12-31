@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Bot, Loader2, Send } from 'lucide-react';
+import { Bot, Loader2, Send, Paperclip } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -16,17 +16,24 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { askAcademicQuestion } from '@/lib/actions';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { useUser } from '@/firebase';
+import { Switch } from '../ui/switch';
+import { Label } from '../ui/label';
+import { useToast } from '@/hooks/use-toast';
 
 type Message = {
   role: 'user' | 'assistant';
   content: string;
 };
 
+const MOCK_DOCUMENT_TEXT = `Photosynthesis is a process used by plants, algae, and some bacteria to convert light energy into chemical energy, through a process that converts carbon dioxide and water into glucose (a sugar) and oxygen. The overall balanced equation for photosynthesis is 6CO2 + 6H2O -> C6H12O6 + 6O2. This process occurs in the chloroplasts, which contain the pigment chlorophyll. Chlorophyll is responsible for absorbing the light energy that drives the reactions. Photosynthesis consists of two main stages: the light-dependent reactions and the light-independent reactions (Calvin cycle). The light-dependent reactions take place in the thylakoid membranes and use light energy to make ATP and NADPH. The Calvin cycle takes place in the stroma and uses ATP and NADPH to convert carbon dioxide into glucose.`;
+
 export function AiHelp() {
   const { user } = useUser();
+  const { toast } = useToast();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [useDocumentContext, setUseDocumentContext] = useState(false);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +45,11 @@ export function AiHelp() {
     setIsLoading(true);
 
     try {
-      const aiResponse = await askAcademicQuestion({ question: input });
+      const aiResponse = await askAcademicQuestion({ 
+        question: input,
+        context: useDocumentContext ? MOCK_DOCUMENT_TEXT : undefined,
+      });
+
       const assistantMessage: Message = {
         role: 'assistant',
         content: aiResponse.answer,
@@ -65,6 +76,17 @@ export function AiHelp() {
     return name.substring(0, 2);
   }
 
+  const handleToggleContext = (checked: boolean) => {
+    setUseDocumentContext(checked);
+    toast({
+        title: checked ? "Document Context ON" : "Document Context OFF",
+        description: checked 
+            ? "AI will now answer based on the sample document." 
+            : "AI will now answer general academic questions.",
+        duration: 3000,
+    });
+  }
+
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -73,7 +95,7 @@ export function AiHelp() {
           <span className="truncate">Get AI Help</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg grid-rows-[auto,1fr,auto] p-0 max-h-[90vh]">
+      <DialogContent className="sm:max-w-lg grid-rows-[auto,auto,1fr,auto] p-0 max-h-[90vh]">
         <DialogHeader className="p-6 pb-2">
           <DialogTitle className="flex items-center gap-2 font-headline text-xl">
             <Bot /> Ziiic AI Tutor
@@ -82,7 +104,14 @@ export function AiHelp() {
             Ask any academic question. Main aapki madat karunga! (I will help you!)
           </DialogDescription>
         </DialogHeader>
-        <ScrollArea className="h-full min-h-[400px] border-y">
+        <div className="flex items-center space-x-2 border-b px-6 pb-4">
+            <Switch id="document-context" checked={useDocumentContext} onCheckedChange={handleToggleContext} />
+            <Label htmlFor="document-context" className='flex items-center gap-2 text-sm'>
+                <Paperclip className="h-4 w-4" />
+                Chat with Document (Demo)
+            </Label>
+        </div>
+        <ScrollArea className="h-full min-h-[400px]">
           <div className="p-6 space-y-4">
             {messages.map((message, index) => (
               <div
@@ -125,7 +154,7 @@ export function AiHelp() {
             )}
           </div>
         </ScrollArea>
-        <form onSubmit={handleSendMessage} className="p-4 flex items-center gap-2 border-t">
+        <form onSubmit={handleSendMessage} className="p-4 flex items-center gap-2 border-t bg-background">
           <Input
             value={input}
             onChange={e => setInput(e.target.value)}

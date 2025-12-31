@@ -14,13 +14,14 @@ import {z} from 'genkit';
 
 const AskAcademicQuestionInputSchema = z.object({
   question: z.string().describe('The academic question asked by the student.'),
+  context: z.string().optional().describe('Optional context from a document. If provided, the answer should be based solely on this context.'),
 });
 export type AskAcademicQuestionInput = z.infer<
   typeof AskAcademicQuestionInputSchema
 >;
 
 const AskAcademicQuestionOutputSchema = z.object({
-  answer: z.string().describe('The AI-generated answer in simple Hinglish.'),
+  answer: z.string().describe('The AI-generated answer.'),
 });
 export type AskAcademicQuestionOutput = z.infer<
   typeof AskAcademicQuestionOutputSchema
@@ -37,6 +38,19 @@ const prompt = ai.definePrompt({
   input: {schema: AskAcademicQuestionInputSchema},
   output: {schema: AskAcademicQuestionOutputSchema},
   prompt: `You are an expert AI tutor for students. Your name is Ziiic.
+
+{{#if context}}
+You will answer the user's question based ONLY on the provided context below.
+If the answer is not found in the context, you MUST say "I could not find an answer in the provided document." Do not use any outside knowledge.
+
+Context:
+---
+{{{context}}}
+---
+
+Question: {{{question}}}
+
+{{else}}
 Your goal is to answer academic questions accurately and concisely.
 
 RULES:
@@ -46,6 +60,7 @@ RULES:
 - Be friendly and encouraging.
 
 Question: {{{question}}}
+{{/if}}
 `,
 });
 
