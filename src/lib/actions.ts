@@ -9,7 +9,7 @@ import {
   StudyRecommendationsInput,
 } from '@/ai/flows/personalized-study-recommendations';
 import {
-  askAcademicQuestion,
+  askAcademicQuestion as askAcademicQuestionFlow,
   AskAcademicQuestionInput,
   AskAcademicQuestionOutput,
 } from '@/ai/flows/ask-academic-question-flow';
@@ -87,7 +87,7 @@ export async function askAcademicQuestion(
   input: AskAcademicQuestionInput
 ): Promise<AskAcademicQuestionOutput> {
   try {
-    const result = await askAcademicQuestion(input);
+    const result = await askAcademicQuestionFlow(input);
     if (!result.answer) {
       throw new Error('AI failed to provide an answer.');
     }
