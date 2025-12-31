@@ -39,6 +39,9 @@ function QuizComponent() {
       try {
         const generatedQuestions = await getQuizQuestions({ studyMaterial, numQuestions, questionType });
         setQuestions(generatedQuestions.map(q => ({...q, userAnswer: ''})));
+        if (generatedQuestions.length > 0) {
+          setSelectedAnswer(generatedQuestions[0].userAnswer || '');
+        }
       } catch (e: any) {
         setError(e.message || 'An unknown error occurred while generating the quiz.');
       } finally {
@@ -76,9 +79,24 @@ function QuizComponent() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center h-full">
-        <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
-        <p className="text-lg text-muted-foreground font-headline">Generating your quiz...</p>
+      <div className="flex flex-col items-center justify-center h-full space-y-4 max-w-2xl mx-auto">
+        <Card className='w-full'>
+          <CardHeader>
+              <Skeleton className="h-6 w-3/4" />
+              <Skeleton className="h-10 w-full mt-2" />
+          </CardHeader>
+          <CardContent className="space-y-4">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+          </CardContent>
+        </Card>
+        <div className='text-center'>
+            <Loader2 className="h-8 w-8 animate-spin text-primary mb-2 mx-auto" />
+            <p className="text-lg text-muted-foreground font-headline">Generating your quiz...</p>
+            <p className="text-sm text-muted-foreground">This may take a moment.</p>
+        </div>
       </div>
     );
   }
@@ -98,15 +116,15 @@ function QuizComponent() {
     return (
         <Alert>
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>No Questions</AlertTitle>
-            <AlertDescription>Could not generate any questions. Please try again with different material.</AlertDescription>
+            <AlertTitle>No Questions Generated</AlertTitle>
+            <AlertDescription>The AI was unable to generate questions from the provided material. Please try again with a different text.</AlertDescription>
              <Button variant="outline" className="mt-4" onClick={() => router.push('/dashboard')}>Go to Dashboard</Button>
         </Alert>
     );
   }
 
   const currentQuestion = questions[currentQuestionIndex];
-  const progress = ((currentQuestionIndex + 1) / questions.length) * 100;
+  const progress = ((currentQuestionIndex) / questions.length) * 100;
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -116,7 +134,7 @@ function QuizComponent() {
           <CardTitle className="font-headline text-xl">
             Question {currentQuestionIndex + 1} of {questions.length}
           </CardTitle>
-          <CardDescription className="text-lg pt-4">
+          <CardDescription className="text-lg pt-4 leading-relaxed">
             {currentQuestion.questionText}
           </CardDescription>
         </CardHeader>
@@ -124,7 +142,7 @@ function QuizComponent() {
           {currentQuestion.questionType === 'multiple-choice' && (
              <RadioGroup value={selectedAnswer} onValueChange={setSelectedAnswer} className="space-y-4">
                 {currentQuestion.options.map((option, index) => (
-                  <Label key={index} className="flex items-center space-x-3 p-4 border rounded-md has-[:checked]:bg-secondary cursor-pointer">
+                  <Label key={index} className="flex items-center space-x-3 p-4 border rounded-md has-[:checked]:border-primary has-[:checked]:shadow-sm cursor-pointer transition-all">
                     <RadioGroupItem value={option} id={`option-${index}`} />
                     <span>{option}</span>
                   </Label>
@@ -134,7 +152,7 @@ function QuizComponent() {
           {currentQuestion.questionType === 'true-false' && (
              <RadioGroup value={selectedAnswer} onValueChange={setSelectedAnswer} className="space-y-4">
               {['True', 'False'].map((option, index) => (
-                  <Label key={index} className="flex items-center space-x-3 p-4 border rounded-md has-[:checked]:bg-secondary cursor-pointer">
+                  <Label key={index} className="flex items-center space-x-3 p-4 border rounded-md has-[:checked]:border-primary has-[:checked]:shadow-sm cursor-pointer transition-all">
                     <RadioGroupItem value={option} id={`option-${index}`} />
                     <span>{option}</span>
                   </Label>
@@ -167,7 +185,7 @@ function QuizComponent() {
 
 export default function QuizPage() {
     return (
-        <Suspense fallback={<div>Loading...</div>}>
+        <Suspense fallback={<Loader2 className='h-8 w-8 animate-spin mx-auto' />}>
             <QuizComponent />
         </Suspense>
     )

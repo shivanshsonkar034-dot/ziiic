@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation';
 import { getStudyRecommendations } from '@/lib/actions';
 import type { Question } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { CheckCircle, XCircle, Bot, Loader2, Sparkles, Home } from 'lucide-react';
+import { CheckCircle, XCircle, Bot, Loader2, Sparkles, Home, Repeat } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
 
 export default function ResultsPage() {
   const router = useRouter();
@@ -24,16 +25,17 @@ export default function ResultsPage() {
     const resultsData = localStorage.getItem('ziiic-quiz-results');
     if (resultsData) {
       const parsedResults: Question[] = JSON.parse(resultsData);
-      let correctAnswers = 0;
+      
+      const scorableQuestions = parsedResults.filter(q => q.questionType !== 'short-answer');
+      const correctAnswers = scorableQuestions.filter(q => q.userAnswer?.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()).length;
+
       const evaluatedResults = parsedResults.map(q => {
-        // Simple evaluation for multiple choice and true/false
-        const isCorrect = q.questionType !== 'short-answer' && q.userAnswer === q.correctAnswer;
-        if(isCorrect) correctAnswers++;
+        const isCorrect = q.questionType !== 'short-answer' ? q.userAnswer?.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase() : undefined;
         return {...q, isCorrect};
       });
 
       setResults(evaluatedResults);
-      setScore((correctAnswers / parsedResults.filter(q => q.questionType !== 'short-answer').length) * 100);
+      setScore(scorableQuestions.length > 0 ? (correctAnswers / scorableQuestions.length) * 100 : 0);
     }
   }, []);
 
@@ -58,7 +60,7 @@ export default function ResultsPage() {
   };
 
   if (!isClient) {
-    return null; // Render nothing on the server
+    return <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>
   }
 
   if (results.length === 0) {
@@ -76,8 +78,8 @@ export default function ResultsPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <Card className="mb-6 text-center">
+    <div className="max-w-4xl mx-auto space-y-6">
+      <Card className="text-center">
         <CardHeader>
           <CardTitle className="font-headline text-3xl">Quiz Complete!</CardTitle>
           <CardDescription>Here's how you did.</CardDescription>
@@ -88,14 +90,14 @@ export default function ResultsPage() {
                 <path
                     className="stroke-current text-secondary"
                     d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    strokeWidth="3"
+                    strokeWidth="4"
                     fill="none"
                 />
                 <path
-                    className="stroke-current text-primary"
+                    className="stroke-current text-primary transition-all duration-500 ease-in-out"
                     strokeDasharray={`${score}, 100`}
                     d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    strokeWidth="3"
+                    strokeWidth="4"
                     fill="none"
                     strokeLinecap="round"
                 />
@@ -105,10 +107,12 @@ export default function ResultsPage() {
                 <span className="text-muted-foreground">Score</span>
             </div>
           </div>
-          <div className="mt-6">
+          
+        </CardContent>
+        <CardFooter className='flex-col gap-4'>
             <Dialog>
               <DialogTrigger asChild>
-                <Button onClick={handleGetRecommendations} size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">
+                <Button onClick={handleGetRecommendations} size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground w-full sm:w-auto">
                   <Sparkles className="mr-2 h-5 w-5" />
                   Get AI Study Recommendations
                 </Button>
@@ -135,14 +139,20 @@ export default function ResultsPage() {
                 </ScrollArea>
               </DialogContent>
             </Dialog>
-          </div>
-        </CardContent>
+             <Button onClick={() => router.push('/dashboard')} variant="outline">
+                <Home className="mr-2 h-4 w-4" /> Create Another Quiz
+            </Button>
+        </CardFooter>
       </Card>
 
-      <h2 className="font-headline text-2xl font-bold mb-4">Review Your Answers</h2>
+      <h2 className="font-headline text-2xl font-bold">Review Your Answers</h2>
       <div className="space-y-4">
         {results.map((q, index) => (
-          <Card key={index}>
+          <Card key={index} className={
+              q.isCorrect === false ? 'border-red-500/50 bg-red-500/5' 
+            : q.isCorrect === true ? 'border-green-500/50 bg-green-500/5'
+            : ''
+          }>
             <CardContent className="p-6">
               <div className="flex items-start gap-4">
                 {q.questionType !== 'short-answer' ? (
@@ -156,9 +166,13 @@ export default function ResultsPage() {
                 )}
                 <div>
                   <p className="font-medium">{q.questionText}</p>
-                  <p className="text-sm mt-2">Your answer: <span className={q.isCorrect ? 'text-green-600' : 'text-red-600'}>{q.userAnswer || "No answer"}</span></p>
+                  <p className={`text-sm mt-2 font-medium ${q.isCorrect ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
+                    Your answer: <span className="font-normal">{q.userAnswer || "No answer"}</span>
+                  </p>
                   {!q.isCorrect && q.questionType !== 'short-answer' && (
-                    <p className="text-sm mt-1">Correct answer: <span className="text-green-600">{q.correctAnswer}</span></p>
+                    <p className="text-sm mt-1 font-medium text-green-700 dark:text-green-400">
+                      Correct answer: <span className="font-normal">{q.correctAnswer}</span>
+                    </p>
                   )}
                 </div>
               </div>
@@ -167,8 +181,8 @@ export default function ResultsPage() {
         ))}
       </div>
       <div className="mt-8 text-center">
-        <Button onClick={() => router.push('/dashboard')}>
-            <Home className="mr-2 h-4 w-4" /> Create Another Quiz
+        <Button onClick={() => router.back()} size="lg" variant="secondary">
+            <Repeat className="mr-2 h-4 w-4" /> Go Back to Quiz
         </Button>
       </div>
     </div>
