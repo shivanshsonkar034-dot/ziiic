@@ -48,15 +48,18 @@ service firebase.storage {
      *              their own user-specific directory. This prevents any user
      *              from accessing another user's files.
      * @path /users/{userId}/{allPaths=**}
-     * @allow (read, write) A user ('user_abc') can read or write any file under
+     * @allow (read, delete) A user ('user_abc') can read or delete any file under
      *        `users/user_abc/`.
+     * @allow (create) A user can upload a new file if it meets content and size criteria.
      * @deny (read, write) A user ('user_xyz') cannot access any file under
      *       `users/user_abc/`.
      * @principle Strict user ownership for all stored files.
      */
     match /users/{userId}/{allPaths=**} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && isAllowedContentType() && isWithinSizeLimit();
+      allow create: if isOwner(userId) && isAllowedContentType() && isWithinSizeLimit();
+      allow update: if isOwner(userId) && isAllowedContentType() && isWithinSizeLimit();
+      allow delete: if isOwner(userId);
     }
   }
 }
