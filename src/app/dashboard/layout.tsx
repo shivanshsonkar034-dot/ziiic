@@ -9,6 +9,7 @@ import {
   Settings,
   Loader2,
   Library,
+  BookMarked,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -35,6 +36,11 @@ const menuItems = [
     href: "/dashboard",
     label: "Dashboard",
     icon: LayoutDashboard,
+  },
+  {
+    href: "/dashboard/books/add",
+    label: "Add Book",
+    icon: BookMarked,
   },
   {
     href: "/dashboard/library",

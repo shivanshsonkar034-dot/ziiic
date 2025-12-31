@@ -83,6 +83,65 @@
         "creationDate"
       ]
     },
+    "Book": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Book",
+      "type": "object",
+      "description": "Represents a book uploaded by a user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the book."
+        },
+        "userId": {
+          "type": "string",
+          "description": "The UID of the user who owns the book."
+        },
+        "bookTitle": {
+          "type": "string",
+          "description": "The title of the book."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "The name of the book's author."
+        },
+        "subject": {
+          "type": "string",
+          "description": "The subject the book is related to."
+        },
+        "classLevel": {
+          "type": "string",
+          "description": "The class or grade level for the book."
+        },
+        "bookCoverUrl": {
+          "type": "string",
+          "description": "URL for the book's cover image.",
+          "format": "uri"
+        },
+        "bookFileUrl": {
+          "type": "string",
+          "description": "URL for the book's PDF file in Firebase Storage.",
+          "format": "uri"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Date and time the book was added.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Date and time the book was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "bookTitle",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "GeneratedQuestion": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "GeneratedQuestion",
@@ -269,6 +328,22 @@
         }
       },
       {
+        "path": "/books/{bookId}",
+        "definition": {
+          "entityName": "Book",
+          "schema": {
+            "$ref": "#/backend/entities/Book"
+          },
+          "description": "Stores book information uploaded by users. Denormalized userId ensures ownership.",
+          "params": [
+            {
+              "name": "bookId",
+              "description": "The unique identifier of the book."
+            }
+          ]
+        }
+      },
+      {
         "path": "/users/{userId}/studyMaterials/{studyMaterialId}",
         "definition": {
           "entityName": "StudyMaterial",
@@ -376,5 +451,3 @@
     "reasoning": "The Firestore structure is designed to ensure security, scalability, and ease of debugging, following the principles of Authorization Independence, Clarity of Intent, and DBAC. User profiles, study materials, generated questions, quizzes, and quiz results are organized into dedicated collections. The design uses path-based ownership for entities related to users (study materials, quizzes, quiz results), which provides a high level of security and simplifies rules. To eliminate `get()` calls and ensure authorization independence, the `userId` is duplicated in the StudyMaterial, Quiz, and QuizResult documents, enabling direct rule evaluation without needing to fetch parent user data. This denormalization strategy allows atomic operations and maintains data integrity. Segregation of user data into dedicated collections based on ownership further simplifies security rules and ensures each collection has a homogeneous security posture, aiding debuggability and maintainability."
   }
 }
-
-    

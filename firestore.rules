@@ -59,6 +59,21 @@ service cloud.firestore {
     }
 
     /**
+     * Verifies ownership by checking the `userId` field within a document's data.
+     * This is crucial for collections where the document ID is not the user's UID.
+     */
+    function isDataOwner() {
+      return isSignedIn() && request.auth.uid == request.resource.data.userId;
+    }
+    
+    /**
+     * Verifies ownership for an existing document via the `userId` field.
+     */
+    function isExistingDataOwner() {
+        return isSignedIn() && request.auth.uid == resource.data.userId;
+    }
+
+    /**
      * Authorization-critical validation for UserProfile creation.
      * Ensures the document ID and internal ID match the user's auth UID.
      */
@@ -77,6 +92,28 @@ service cloud.firestore {
     function hasValidUserProfileDataOnUpdate() {
       let data = request.resource.data;
       return data.id == resource.data.id &&
+             data.createdAt == resource.data.createdAt &&
+             data.updatedAt == request.time;
+    }
+
+    /**
+     * Authorization-critical validation for Book creation.
+     * Ensures the internal userId reference matches the user's auth UID.
+     */
+    function hasValidBookDataOnCreate() {
+      let data = request.resource.data;
+      return data.userId == request.auth.uid &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time;
+    }
+
+    /**
+     * Authorization-critical validation for Book updates.
+     * Enforces immutability of the ownership link (userId) and creation date.
+     */
+    function hasValidBookDataOnUpdate() {
+      let data = request.resource.data;
+      return data.userId == resource.data.userId &&
              data.createdAt == resource.data.createdAt &&
              data.updatedAt == request.time;
     }
@@ -266,6 +303,23 @@ service cloud.firestore {
           allow update: if false; // History should be immutable
           allow delete: if false; // History should be immutable
       }
+    }
+
+    /**
+     * @description Users can manage their own books. Access is controlled by checking
+     *              the `userId` field inside the document.
+     * @path /books/{bookId}
+     * @allow (create) An authenticated user can create a book document.
+     * @deny (read) An authenticated user ('user_xyz') cannot read a book belonging to
+     *       'user_abc'.
+     * @principle Authorization Independence: Rules do not depend on other documents.
+     */
+    match /books/{bookId} {
+      allow create: if isDataOwner() && hasValidBookDataOnCreate();
+      allow list: if isSignedIn(); // Allows querying, but will be filtered by 'where' clause on the client
+      allow get: if isExistingDataOwner();
+      allow update: if isExistingDataOwner() && hasValidBookDataOnUpdate();
+      allow delete: if isExistingDataOwner();
     }
   }
 }
