@@ -19,6 +19,7 @@ import { Loader2, ArrowLeft, Sparkles, AlertCircle } from 'lucide-react';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
+import { chunkText } from '@/lib/utils';
 
 // Set up the worker for pdf.js
 if (typeof window !== 'undefined') {
@@ -90,11 +91,15 @@ function GenerateQuizComponent() {
             throw new Error('Could not extract enough text from the PDF. It might be an image-only document.');
         }
 
-        // 3. Generate Quiz
+        // 3. Chunk the text
+        const textChunks = chunkText(fullText);
+        const studyMaterialForQuiz = textChunks[0]; // For this demo, we'll use the first chunk.
+
+        // 4. Generate Quiz
         setStatus('generating');
         
         // Use localStorage to pass the large text content to the quiz page
-        localStorage.setItem("ziiic-study-material", fullText);
+        localStorage.setItem("ziiic-study-material", studyMaterialForQuiz);
         
         // For this demo, we'll use a fixed number of questions and type
         const query = new URLSearchParams({
