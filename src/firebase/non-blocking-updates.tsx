@@ -36,13 +36,17 @@ export function setDocumentNonBlocking(docRef: DocumentReference, data: any, opt
  * Does NOT await the write operation internally.
  * Returns the Promise for the new doc ref, but typically not awaited by caller.
  */
-export function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
-  const promise = addDoc(colRef, data)
-    .catch(error => {
+export function addDocumentNonBlocking(colRefOrDocRef: CollectionReference | DocumentReference, data: any) {
+  const promise = colRefOrDocRef.type === 'collection' 
+    ? addDoc(colRefOrDocRef as CollectionReference, data) 
+    : setDoc(colRefOrDocRef as DocumentReference, data);
+
+  promise.catch(error => {
+      const path = colRefOrDocRef.type === 'collection' ? (colRefOrDocRef as CollectionReference).path : (colRefOrDocRef as DocumentReference).path;
       errorEmitter.emit(
         'permission-error',
         new FirestorePermissionError({
-          path: colRef.path,
+          path: path,
           operation: 'create',
           requestResourceData: data,
         })

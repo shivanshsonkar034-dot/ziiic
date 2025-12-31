@@ -6,7 +6,8 @@ import { useForm, SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useUser, useFirestore } from '@/firebase';
-import { collection, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, serverTimestamp } from 'firebase/firestore';
+import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,7 +29,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Upload, BookUp } from 'lucide-react';
+import { Loader2, Upload, BookUp, FileUp, ImageUp } from 'lucide-react';
+import Image from 'next/image';
 
 const bookSchema = z.object({
   bookTitle: z.string().min(2, { message: 'Book title is required.' }),
@@ -39,14 +41,31 @@ const bookSchema = z.object({
 
 type BookFormValues = z.infer<typeof bookSchema>;
 
+type UploadState = {
+  file: File | null;
+  progress: number;
+  url: string | null;
+  error: string | null;
+  isUploading: boolean;
+};
+
+const initialUploadState: UploadState = {
+  file: null,
+  progress: 0,
+  url: null,
+  error: null,
+  isUploading: false,
+};
+
 export default function AddBookPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { user } = useUser();
   const firestore = useFirestore();
+  const storage = getStorage();
   const [isSaving, setIsSaving] = useState(false);
-  const [isUploadingCover, setIsUploadingCover] = useState(false);
-  const [isUploadingPdf, setIsUploadingPdf] = useState(false);
+  const [coverState, setCoverState] = useState<UploadState>(initialUploadState);
+  const [pdfState, setPdfState] = useState<UploadState>(initialUploadState);
 
   const form = useForm<BookFormValues>({
     resolver: zodResolver(bookSchema),
@@ -58,27 +77,55 @@ export default function AddBookPage() {
     },
   });
 
-  const handleFileUpload = (fileType: 'cover' | 'pdf') => {
-    // In a real app, this would trigger Firebase Storage upload
-    const uploader =
-      fileType === 'cover' ? setIsUploadingCover : setIsUploadingPdf;
-    uploader(true);
-    toast({
-      title: `Uploading ${fileType}...`,
-      description: 'This is a demo. File upload is not fully implemented.',
+  const handleFileSelect = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    fileType: 'cover' | 'pdf'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const updater = fileType === 'cover' ? setCoverState : setPdfState;
+    updater({
+      file,
+      progress: 0,
+      url: file.type.startsWith('image/') ? URL.createObjectURL(file) : null, // Create preview URL for images
+      error: null,
+      isUploading: false,
     });
-    setTimeout(() => {
-      uploader(false);
-      toast({
-        title: 'Upload "complete"!',
-        description: 'You can now save the book details.',
-      });
-      // In a real app, you'd get a downloadURL here and set it in the form
-    }, 2000);
   };
 
+  const uploadFile = async (
+    file: File,
+    path: string,
+    stateUpdater: React.Dispatch<React.SetStateAction<UploadState>>
+  ): Promise<string> => {
+    return new Promise(async (resolve, reject) => {
+      stateUpdater(s => ({ ...s, isUploading: true, progress: 0, error: null }));
+      
+      const storageRef = ref(storage, path);
+
+      try {
+        const snapshot = await uploadBytes(storageRef, file);
+        const downloadURL = await getDownloadURL(snapshot.ref);
+        
+        stateUpdater(s => ({ ...s, isUploading: false, progress: 100, url: downloadURL }));
+        resolve(downloadURL);
+      } catch (error: any) {
+        const errorMessage = error.message || `Failed to upload ${file.name}.`;
+        stateUpdater(s => ({ ...s, isUploading: false, error: errorMessage }));
+        toast({
+            variant: 'destructive',
+            title: 'Upload Failed',
+            description: errorMessage,
+        });
+        reject(new Error(errorMessage));
+      }
+    });
+  };
+
+
   const onSubmit: SubmitHandler<BookFormValues> = async (data) => {
-    if (!user) {
+    if (!user || !firestore) {
       toast({
         variant: 'destructive',
         title: 'Not authenticated',
@@ -86,24 +133,48 @@ export default function AddBookPage() {
       });
       return;
     }
+    
+    if (!pdfState.file) {
+      toast({
+          variant: 'destructive',
+          title: 'Missing PDF',
+          description: 'Please select a PDF file for the book.',
+      });
+      return;
+    }
 
     setIsSaving(true);
     try {
-      if (!firestore) {
-        throw new Error('Firestore is not initialized');
-      }
       const booksCollection = collection(firestore, 'books');
+      const newBookRef = doc(booksCollection); // Create a new doc ref to get the ID
+      const bookId = newBookRef.id;
+
+      let bookCoverUrl = 'https://picsum.photos/seed/book1/300/400'; // Default placeholder
+      let bookFileUrl = '';
+
+      // Upload Cover Image if selected
+      if (coverState.file) {
+        const coverPath = `users/${user.uid}/books/${bookId}/cover.jpg`;
+        bookCoverUrl = await uploadFile(coverState.file, coverPath, setCoverState);
+      }
+      
+      // Upload PDF File
+      const pdfPath = `users/${user.uid}/books/${bookId}/book.pdf`;
+      bookFileUrl = await uploadFile(pdfState.file, pdfPath, setPdfState);
+
+
       const bookData = {
         ...data,
+        id: bookId,
         userId: user.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        // These would be real URLs from Firebase Storage in a full implementation
-        bookCoverUrl: 'https://picsum.photos/seed/book1/300/400',
-        bookFileUrl: '',
+        bookCoverUrl,
+        bookFileUrl,
       };
       
-      addDocumentNonBlocking(booksCollection, bookData);
+      // Use the existing ref with the generated ID to set the document
+      addDocumentNonBlocking(newBookRef, bookData);
 
       toast({
         title: 'Book Added!',
@@ -204,25 +275,42 @@ export default function AddBookPage() {
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-6 md:grid-cols-2">
                <div className="space-y-2">
-                 <Label>Book Cover</Label>
-                 <Button type="button" variant="outline" className="w-full" onClick={() => handleFileUpload('cover')} disabled={isUploadingCover}>
-                    {isUploadingCover ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-                    {isUploadingCover ? 'Uploading...' : 'Upload Image'}
+                 <Label htmlFor="cover-upload">Book Cover (Optional)</Label>
+                 {coverState.url && coverState.file?.type.startsWith('image/') && (
+                     <div className='relative aspect-video w-full overflow-hidden rounded-md'>
+                        <Image src={coverState.url} alt="Cover preview" fill className='object-cover' />
+                     </div>
+                 )}
+                 <Button type="button" variant="outline" className="w-full" asChild>
+                    <label htmlFor='cover-upload' className='cursor-pointer'>
+                        {coverState.isUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImageUp className="mr-2 h-4 w-4" />}
+                        {coverState.isUploading ? 'Uploading...' : coverState.file ? 'Change Image' : 'Upload Image'}
+                    </label>
                  </Button>
-                 <p className="text-xs text-muted-foreground">Recommended: .jpg, .png</p>
+                 <Input id="cover-upload" type="file" className="sr-only" onChange={(e) => handleFileSelect(e, 'cover')} accept="image/png, image/jpeg, image/webp" disabled={coverState.isUploading || isSaving} />
+                 <p className="text-xs text-muted-foreground">Recommended: .jpg, .png, .webp</p>
                </div>
                <div className="space-y-2">
-                 <Label>Book PDF</Label>
-                 <Button type="button" variant="outline" className="w-full" onClick={() => handleFileUpload('pdf')} disabled={isUploadingPdf}>
-                    {isUploadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-                    {isUploadingPdf ? 'Uploading...' : 'Upload PDF'}
+                 <Label htmlFor="pdf-upload">Book PDF *</Label>
+                  {pdfState.file && (
+                      <div className='flex items-center gap-2 rounded-md border p-2 text-sm text-muted-foreground'>
+                          <FileUp className='h-4 w-4' />
+                          <span className='truncate'>{pdfState.file.name}</span>
+                      </div>
+                  )}
+                 <Button type="button" variant="outline" className="w-full" asChild>
+                    <label htmlFor='pdf-upload' className='cursor-pointer'>
+                        {pdfState.isUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                        {pdfState.isUploading ? 'Uploading...' : pdfState.file ? 'Change PDF' : 'Upload PDF'}
+                    </label>
                  </Button>
+                 <Input id="pdf-upload" type="file" className="sr-only" onChange={(e) => handleFileSelect(e, 'pdf')} accept=".pdf" disabled={pdfState.isUploading || isSaving} />
                  <p className="text-xs text-muted-foreground">Required: .pdf file</p>
                </div>
             </CardContent>
              <CardFooter>
-              <Button type="submit" size="lg" disabled={isSaving || isUploadingCover || isUploadingPdf}>
-                <BookUp className="mr-2 h-5 w-5" />
+              <Button type="submit" size="lg" disabled={isSaving || coverState.isUploading || pdfState.isUploading}>
+                {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BookUp className="mr-2 h-5 w-5" />}
                 {isSaving ? 'Saving Book...' : 'Add Book to Library'}
               </Button>
             </CardFooter>
