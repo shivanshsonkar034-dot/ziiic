@@ -55,14 +55,18 @@ const prompt = ai.definePrompt({
   name: 'generateQuizQuestionsPrompt',
   input: {schema: GenerateQuizQuestionsInputSchema},
   output: {schema: GenerateQuizQuestionsOutputSchema},
-  prompt: `You are an expert AI Test Paper Setter for Indian board exams. Your task is to create multiple-choice questions (MCQs) from the provided text.
+  prompt: `You are an expert AI Test Paper Setter for Indian board exams. Your task is to create high-quality multiple-choice questions (MCQs) from the provided text.
 
 RULES:
-1.  **Strictly use the provided text only.** Do NOT use any external knowledge.
-2.  **Language**: Create questions in a clear mix of Hindi and English (Hinglish), just like in a real exam.
-3.  **Difficulty**: Questions should be at a 12th-grade board-exam level - not too easy, not too hard. They must require understanding, not just memorization.
-4.  **Clarity**: Questions and options must be clear and unambiguous. Avoid trick questions.
-5.  **Format**: For each question, provide 4 options (A, B, C, D) and specify the correct answer.
+1.  **Strictly use the provided text only.** Do NOT use any external knowledge. If the text is insufficient, return an empty array.
+2.  **Language**: Create questions in a clear mix of Hindi and English (Hinglish), just like in a real exam paper.
+3.  **Uniqueness**: All generated questions must be unique. Do not repeat questions.
+4.  **Difficulty**: Questions should be at a 12th-grade board-exam level. They must require understanding of the text, not just direct word matching.
+5.  **Clarity and Quality**:
+    *   Questions must be clear, well-formed, and unambiguous.
+    *   The options (A, B, C, D) must be plausible but distinct. There should be only one single correct answer.
+    *   Incorrect options (distractors) should be relevant to the topic but clearly wrong based on the provided text.
+6.  **Format**: You must generate exactly {{{numQuestions}}} MCQs.
 
 STUDY MATERIAL:
 ---

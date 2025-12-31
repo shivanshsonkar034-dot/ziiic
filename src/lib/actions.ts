@@ -42,8 +42,8 @@ export async function getQuizQuestions(
     const result = await generateQuizQuestionsFlow(input);
     const questionType = input.questionType || 'multiple choice';
 
-    if (!result.questions || result.questions.length === 0) {
-      throw new Error('AI failed to generate questions.');
+    if (!result || !result.questions || result.questions.length === 0) {
+      throw new Error("The AI couldn't generate questions from the provided material. The content might be too short, unclear, or not suitable for creating a quiz.");
     }
 
     // Since the AI now returns a structured object, we can map it directly.
@@ -54,7 +54,6 @@ export async function getQuizQuestions(
         }));
     }
 
-    // Fallback for older format if needed, though the new prompt standardizes on MCQ.
     // This part is now less likely to be used but kept for safety.
     return (result.questions as unknown as string[]).map(q_str => {
         switch (questionType) {
@@ -63,13 +62,13 @@ export async function getQuizQuestions(
             case 'short answer':
                 return { ...parseShortAnswer(q_str), questionType: 'short-answer' };
             default:
-                // This case is less likely now, assuming the AI respects the new schema
                 return { questionText: q_str, options: [], correctAnswer: '', questionType: 'short-answer' };
         }
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error generating quiz questions:', error);
-    throw new Error('Failed to generate quiz. The AI may be experiencing issues. Please try again later.');
+    // Re-throw the specific error from the flow or a generic one
+    throw new Error(error.message || 'Failed to generate quiz. The AI may be experiencing issues. Please try again later.');
   }
 }
 
