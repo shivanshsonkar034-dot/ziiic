@@ -23,7 +23,7 @@ export type AskAcademicQuestionInput = z.infer<
 const AskAcademicQuestionOutputSchema = z.object({
   answer: z.string().describe('The AI-generated answer.'),
 });
-export type AskAcademicQuestionOutput = z-infer<
+export type AskAcademicQuestionOutput = z.infer<
   typeof AskAcademicQuestionOutputSchema
 >;
 
